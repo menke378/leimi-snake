@@ -1,0 +1,1450 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="使用 HTML5 Canvas 与原生 JavaScript 实现的单文件贪吃蛇游戏">
+  <title>贪吃蛇 · Canvas Snake</title>
+  <style>
+    /* ==================== 主题与基础重置 ==================== */
+    :root {
+      color-scheme: light;
+      --bg: #fff2f7;
+      --text: #252a5c;
+      --muted: #797ba0;
+      --pink: #f6a6c1;
+      --pink-deep: #e77fa6;
+      --pink-soft: #cc5a89;
+      --yellow: #ffd43b;
+      --yellow-deep: #c18400;
+      --navy: #252a5c;
+      --line: rgba(37, 42, 92, .13);
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body { margin: 0; min-height: 100%; }
+
+    body {
+      position: relative;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 24px 16px;
+      overflow-x: hidden;
+      background:
+        radial-gradient(56% 48% at 10% 0%, rgba(246, 166, 193, .54), transparent 72%),
+        radial-gradient(44% 42% at 94% 8%, rgba(255, 212, 59, .26), transparent 72%),
+        radial-gradient(52% 50% at 88% 100%, rgba(187, 177, 255, .38), transparent 75%),
+        linear-gradient(160deg, #fffafc 0%, #fff0f6 50%, #f6f0ff 100%);
+      color: var(--text);
+      font-family: "Avenir Next", "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* 页面底纹：很淡的小圆点，只在画面边缘显现，像手账本上的点点装饰 */
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      background-image: radial-gradient(rgba(37, 42, 92, .16) 1.2px, transparent 1.4px);
+      background-size: 28px 28px;
+      -webkit-mask-image: radial-gradient(ellipse at center, transparent 24%, #000 86%);
+      mask-image: radial-gradient(ellipse at center, transparent 24%, #000 86%);
+    }
+
+    /* ==================== 游戏外框与顶部信息栏 ==================== */
+    .game-card {
+      position: relative;
+      z-index: 1;
+      /* 532 - 左右内边距 48 - 左右边框 4 = 480px：桌面端舞台与画布按 1:1 显示 */
+      width: min(532px, 100%);
+      padding: 20px 24px;
+      border-radius: 28px;
+      border: 2px solid var(--navy);
+      background: linear-gradient(155deg, rgba(255, 255, 255, .98) 0%, rgba(255, 247, 251, .97) 58%, rgba(250, 245, 255, .98) 100%);
+      box-shadow:
+        0 10px 0 rgba(37, 42, 92, .14),
+        0 30px 70px rgba(37, 42, 92, .20),
+        inset 0 1px 0 #fff;
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    /* 一个用 CSS 画的小蛇脸图标，不依赖任何图片资源 */
+    .brand-mark {
+      position: relative;
+      flex: 0 0 42px;
+      width: 42px;
+      height: 42px;
+      border-radius: 13px;
+      border: 2px solid var(--navy);
+      background: linear-gradient(145deg, #f9b8cf, #ef8db4);
+      box-shadow:
+        0 4px 0 rgba(37, 42, 92, .16),
+        inset 0 1px 0 rgba(255, 255, 255, .58);
+    }
+
+    .brand-mark::before,
+    .brand-mark::after {
+      content: "";
+      position: absolute;
+      top: 12px;
+      width: 5px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--navy);
+      box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, .68);
+    }
+
+    .brand-mark::before { left: 12px; }
+    .brand-mark::after { right: 12px; }
+
+    .eyebrow {
+      margin: 0 0 3px;
+      color: #b5658c;
+      font-size: 10px;
+      font-weight: 700;
+      line-height: 1;
+      letter-spacing: .20em;
+    }
+
+    .brand h1 {
+      margin: 0;
+      font-size: 26px;
+      font-weight: 800;
+      line-height: 1.15;
+      letter-spacing: .05em;
+    }
+
+    .scores {
+      display: flex;
+      gap: 8px;
+    }
+
+    .score-card {
+      min-width: 82px;
+      padding: 8px 13px 7px;
+      border: 1.5px solid rgba(37, 42, 92, .14);
+      border-radius: 14px;
+      background: rgba(255, 255, 255, .72);
+      box-shadow: 0 3px 0 rgba(37, 42, 92, .06);
+      text-align: right;
+    }
+
+    .score-card span {
+      display: block;
+      margin-bottom: 2px;
+      color: var(--muted);
+      font-size: 10px;
+      letter-spacing: .14em;
+    }
+
+    .score-card strong {
+      display: block;
+      font-size: 24px;
+      font-weight: 800;
+      line-height: 1.1;
+      letter-spacing: .01em;
+      font-variant-numeric: tabular-nums;
+      transform-origin: right center;
+    }
+
+    .score-card.score strong {
+      color: var(--yellow-deep);
+    }
+
+    .score-card.best strong { color: var(--pink-soft); }
+
+    .score-card strong.is-bumped {
+      animation: score-pop .28s cubic-bezier(.2, .8, .3, 1.4);
+    }
+
+    @keyframes score-pop {
+      0% { transform: scale(1); }
+      55% { transform: scale(1.24); }
+      100% { transform: scale(1); }
+    }
+
+    /* ==================== 画布舞台 ==================== */
+    .stage {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 1 / 1;
+      overflow: hidden;
+      border-radius: 20px;
+      background: #fff8fb;
+      box-shadow:
+        0 0 0 3px var(--navy),
+        0 8px 0 3px rgba(37, 42, 92, .13),
+        0 18px 32px rgba(37, 42, 92, .15);
+    }
+
+    #game {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    #game.is-shaking { animation: board-shake .32s ease; }
+
+    @keyframes board-shake {
+      0%, 100% { transform: translateX(0); }
+      20% { transform: translateX(-6px); }
+      40% { transform: translateX(5px); }
+      60% { transform: translateX(-4px); }
+      80% { transform: translateX(2px); }
+    }
+
+    /* ==================== 开始 / 结束遮罩 ==================== */
+    .overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 2;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      background: rgba(37, 42, 92, .30);
+      backdrop-filter: blur(3px);
+      -webkit-backdrop-filter: blur(3px);
+      transition: opacity .22s ease, visibility .22s ease;
+    }
+
+    .overlay[data-mode="ready"] {
+      background: linear-gradient(180deg, rgba(37, 42, 92, 0) 0%, rgba(37, 42, 92, .18) 100%);
+      backdrop-filter: none;
+      -webkit-backdrop-filter: none;
+    }
+
+    .overlay.is-hidden {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      /* 开局时立即让出棋盘，避免淡出动画挡住最开始的移动；结束遮罩仍保留淡入 */
+      transition: none;
+    }
+
+    .overlay-card {
+      width: min(330px, 100%);
+      padding: 24px 26px 23px;
+      border: 2px solid var(--navy);
+      border-radius: 24px;
+      text-align: center;
+      background: linear-gradient(160deg, #ffffff, #fff4f9);
+      box-shadow:
+        0 7px 0 rgba(37, 42, 92, .16),
+        0 22px 45px rgba(37, 42, 92, .25),
+        inset 0 1px 0 #fff;
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+    }
+
+    .overlay[data-mode="ready"] .overlay-card {
+      width: min(300px, 100%);
+      padding: 23px 22px 21px;
+    }
+
+    .overlay-card.is-nudged { animation: card-nudge .32s ease; }
+
+    @keyframes card-nudge {
+      0%, 100% { transform: translateX(0); }
+      25% { transform: translateX(-7px); }
+      50% { transform: translateX(6px); }
+      75% { transform: translateX(-3px); }
+    }
+
+    .star-badge {
+      display: grid;
+      place-items: center;
+      width: 54px;
+      height: 54px;
+      margin: 0 auto 12px;
+      border: 1.5px solid rgba(193, 132, 0, .24);
+      border-radius: 18px;
+      background: rgba(255, 212, 59, .24);
+    }
+
+    .star-badge::before {
+      content: "";
+      width: 30px;
+      height: 30px;
+      background: linear-gradient(145deg, #fff0a0, #ffd43b 55%, #ffbe1a);
+      clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%);
+      filter: drop-shadow(0 0 10px rgba(255, 212, 59, .65));
+      animation: star-float 2.8s ease-in-out infinite;
+    }
+
+    @keyframes star-float {
+      50% { transform: translateY(-3px) rotate(10deg); }
+    }
+
+    .overlay-kicker {
+      margin: 0;
+      color: var(--yellow-deep);
+      font-size: 10px;
+      font-weight: 800;
+      line-height: 1.4;
+      letter-spacing: .24em;
+    }
+
+    .overlay[data-mode="over"] .overlay-kicker { color: var(--pink-soft); }
+
+    .overlay-title {
+      margin: 7px 0 6px;
+      color: var(--navy);
+      font-size: 30px;
+      font-weight: 800;
+      line-height: 1.2;
+      letter-spacing: .04em;
+    }
+
+    .overlay-desc {
+      margin: 0;
+      color: #65678e;
+      font-size: 13px;
+      line-height: 1.65;
+      transition: color .18s ease;
+    }
+
+    .overlay-desc.is-warn { color: #c44373; }
+
+    .overlay-keys {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      margin-top: 14px;
+      color: #8587a8;
+      font-size: 12px;
+    }
+
+    .overlay-keys kbd {
+      min-width: 24px;
+      height: 24px;
+      padding: 0 5px;
+      font-size: 11px;
+    }
+
+    .result-score {
+      margin: 15px 0 8px;
+      padding: 11px 14px 12px;
+      border: 1px solid rgba(37, 42, 92, .10);
+      border-radius: 18px;
+      background: #fff8fb;
+    }
+
+    .result-score span {
+      display: block;
+      margin-bottom: 2px;
+      color: var(--muted);
+      font-size: 10px;
+      letter-spacing: .20em;
+    }
+
+    .result-score strong {
+      display: block;
+      color: var(--yellow-deep);
+      font-size: 44px;
+      font-weight: 800;
+      line-height: 1.12;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .result-meta {
+      margin: 0 0 15px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .result-meta b {
+      color: var(--pink-soft);
+      font-weight: 700;
+    }
+
+    .overlay-cta {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 9px;
+      color: var(--navy);
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    /* ==================== 键帽与底部说明 ==================== */
+    kbd {
+      display: inline-grid;
+      place-items: center;
+      min-width: 25px;
+      height: 25px;
+      padding: 0 6px;
+      border: 1px solid var(--navy);
+      border-bottom: 2px solid var(--navy);
+      border-radius: 7px;
+      background: linear-gradient(180deg, #ffffff, #fff1f7);
+      box-shadow:
+        0 2px 0 rgba(37, 42, 92, .10),
+        inset 0 1px 0 #fff;
+      color: var(--navy);
+      font: 700 11px/1 "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+    }
+
+    kbd.key-wide {
+      min-width: 54px;
+      padding: 0 12px;
+    }
+
+    .footbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px 14px;
+      margin-top: 14px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .keys {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .keys .divider {
+      margin: 0 3px;
+      color: #b0b1c8;
+    }
+
+    .keys .foot-label {
+      margin-left: 5px;
+      white-space: nowrap;
+    }
+
+    /* ==================== 小屏适配 ==================== */
+    @media (max-width: 430px) {
+      body { padding: 12px; }
+
+      .game-card {
+        padding: 14px 14px 13px;
+        border-radius: 24px;
+      }
+
+      .topbar {
+        gap: 10px;
+        margin-bottom: 12px;
+      }
+
+      .brand { gap: 9px; }
+
+      .brand-mark {
+        flex-basis: 36px;
+        width: 36px;
+        height: 36px;
+        border-radius: 11px;
+      }
+
+      .brand-mark::before,
+      .brand-mark::after {
+        top: 10px;
+        width: 4px;
+        height: 6px;
+      }
+
+      .brand-mark::before { left: 10px; }
+      .brand-mark::after { right: 10px; }
+
+      .eyebrow { display: none; }
+      .brand h1 { font-size: 22px; }
+      .scores { gap: 6px; }
+
+      .score-card {
+        min-width: 66px;
+        padding: 7px 10px 6px;
+        border-radius: 12px;
+      }
+
+      .score-card span { font-size: 9px; }
+      .score-card strong { font-size: 21px; }
+      .overlay { padding: 14px; }
+
+      .overlay-card {
+        padding: 19px 18px 18px;
+        border-radius: 20px;
+      }
+
+      .overlay[data-mode="ready"] .overlay-card {
+        padding: 17px 15px 16px;
+      }
+
+      .overlay-title { font-size: 25px; }
+      .overlay-desc { font-size: 12px; }
+      .star-badge { width: 46px; height: 46px; margin-bottom: 9px; border-radius: 15px; }
+      .star-badge::before { width: 25px; height: 25px; }
+      .overlay-keys { gap: 3px; margin-top: 11px; }
+      .overlay-keys kbd { min-width: 21px; height: 22px; padding: 0 3px; font-size: 10px; }
+      .result-score { margin-top: 11px; padding: 8px 12px 9px; }
+      .result-score strong { font-size: 38px; }
+      .result-meta { margin-bottom: 12px; }
+      .footbar { justify-content: center; font-size: 11px; }
+      .keys kbd { min-width: 22px; height: 23px; padding: 0 4px; }
+      .keys .foot-label { margin-left: 2px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .overlay,
+      .overlay-desc { transition: none; }
+
+      .star-badge::before,
+      .overlay-card,
+      .score-card strong,
+      #game { animation: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <main class="game-card">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <div>
+          <p class="eyebrow">CANVAS ARCADE</p>
+          <h1>贪吃蛇</h1>
+        </div>
+      </div>
+      <div class="scores" aria-label="游戏分数">
+        <div class="score-card score">
+          <span>分数</span>
+          <strong id="score">0</strong>
+        </div>
+        <div class="score-card best">
+          <span>最高分</span>
+          <strong id="best">0</strong>
+        </div>
+      </div>
+    </header>
+
+    <section class="stage" id="stage" aria-label="游戏区域">
+      <!-- 严格按需求使用 480 × 480 像素的画布，网格为 20 × 20，每格 24px -->
+      <canvas id="game" width="480" height="480" aria-label="贪吃蛇游戏画布"></canvas>
+
+      <!-- 开始与结束提示使用 DOM 遮罩，文字更清晰，也方便读屏软件识别 -->
+      <div class="overlay" id="overlay" role="status" aria-live="polite">
+        <div class="overlay-card" id="overlayCard"></div>
+      </div>
+    </section>
+
+    <footer class="footbar">
+      <div class="keys">
+        <kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd>
+        <span class="divider">/</span>
+        <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>
+        <span class="foot-label">移动</span>
+      </div>
+      <div class="keys">
+        <kbd class="key-wide">空格</kbd>
+        <span class="foot-label">重新开始</span>
+      </div>
+    </footer>
+  </main>
+
+  <script>
+  (() => {
+    'use strict';
+
+    /* ============================================================
+     * 一、常量与可调参数
+     * ============================================================ */
+    const COLS = 20;                         // 横向格数
+    const ROWS = 20;                         // 纵向格数
+    const CELL = 24;                         // 每格边长（px）
+    const BOARD_W = COLS * CELL;             // 480
+    const BOARD_H = ROWS * CELL;             // 480
+    const INITIAL_LENGTH = 4;                // 初始蛇长
+    const SCORE_PER_FOOD = 10;               // 每颗星星的分数
+    const BASE_STEP_MS = 150;                // 初始每走一格所需毫秒数
+    const MIN_STEP_MS = 80;                  // 最快每格毫秒数
+    const MAX_QUEUED_TURNS = 2;              // 最多缓存两次转向
+    const BEST_KEY = 'canvas-snake-best';    // 最高分的本地存储键名
+
+    // head.png 是正脸素材：左右移动时只做水平翻转，上下移动时保持正立、轻微歪头。
+    const HEAD_DISPLAY_SIZE = CELL * 1.5;              // 蛇头视觉尺寸（略大于一格，和脖子自然叠在一起）
+    const HEAD_TILT_ANGLE = (8 * Math.PI) / 180;       // 上下移动时的歪头角度：8°
+
+    const UP = Object.freeze({ x: 0, y: -1 });
+    const DOWN = Object.freeze({ x: 0, y: 1 });
+    const LEFT = Object.freeze({ x: -1, y: 0 });
+    const RIGHT = Object.freeze({ x: 1, y: 0 });
+
+    // 初始蛇头位于第 7 列、第 10 行（从 0 开始计数），身体向左延伸，初始向右移动
+    const START_HEAD = Object.freeze({ x: 7, y: 10 });
+    const INITIAL_DIRECTION = RIGHT;
+
+    // 同时兼容物理键位 event.code 与字符 event.key（大小写、输入法、Shift 均可工作）
+    const KEY_DIRECTIONS = new Map([
+      ['ArrowUp', UP], ['KeyW', UP], ['w', UP],
+      ['ArrowDown', DOWN], ['KeyS', DOWN], ['s', DOWN],
+      ['ArrowLeft', LEFT], ['KeyA', LEFT], ['a', LEFT],
+      ['ArrowRight', RIGHT], ['KeyD', RIGHT], ['d', RIGHT],
+    ]);
+
+    /* ============================================================
+     * 二、DOM 引用与运行时状态
+     * ============================================================ */
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d');
+    const overlay = document.getElementById('overlay');
+    const overlayCard = document.getElementById('overlayCard');
+    const scoreEl = document.getElementById('score');
+    const bestEl = document.getElementById('best');
+
+    let state = 'ready';          // ready（等待开始）| running（进行中）| over（结束）
+    let snake = [];               // 逻辑蛇身，头部在 snake[0]，每个元素是 { x, y } 网格坐标
+    let direction = INITIAL_DIRECTION; // 当前移动方向
+    let directionQueue = [];      // 待应用的转向队列
+    let food = null;              // 食物所在格；棋盘填满时为 null
+    let score = 0;
+    let eaten = 0;                // 本局已吃星星数，用来逐步提速
+    let best = readBest();
+    let bestAtStart = best;       // 本局开始时的最高分，用来判断是否“新纪录”
+    let overReason = null;        // 'wall' | 'self' | 'win'
+
+    // 一次逻辑步的动画数据：{ from, head, eat, dir, duration }
+    // from 是移动前的蛇身；head 是这一格的目标蛇头；eat 表示这一步是否吃到食物
+    let anim = null;
+    let elapsed = 0;              // 当前这一步已经过去的时间（毫秒）
+    let lastTime = null;          // 上一帧的 requestAnimationFrame 时间戳
+    let foodSpawnedAt = performance.now();
+    let particles = [];           // 吃到星星时的迸发粒子（纯视觉）
+    let nudgeTimer = 0;           // “开局不能掉头”提示的定时器
+    let horizontalFlip = 1;       // 正脸蛇头最近的左右朝向：1 朝右，-1 朝左；上下移动时沿用，避免表情突然“翻面”
+
+    /* ============================================================
+     * 三、外部蛇头图片：正脸透明 PNG；加载失败时由粉色圆角方块兜底
+     * ============================================================ */
+    const headImage = new Image();
+    let headImageReady = false;
+
+    headImage.addEventListener('load', () => {
+      headImageReady = headImage.naturalWidth > 0;
+    });
+    headImage.addEventListener('error', () => {
+      headImageReady = false;
+    });
+    // 相对路径：head.png 与本 HTML 放在同一个文件夹即可（256×256、真透明 RGBA）。
+    // 没有该文件或加载失败也不会报错，会自动使用粉色圆角方块兜底。
+    headImage.src = 'head.png';
+
+    /* ============================================================
+     * 四、最高分读写（localStorage 不可用时自动退化为本局内存记录）
+     * ============================================================ */
+    function readBest() {
+      try {
+        const value = Number.parseInt(localStorage.getItem(BEST_KEY), 10);
+        return Number.isFinite(value) && value > 0 ? value : 0;
+      } catch {
+        return 0;
+      }
+    }
+
+    function saveBest() {
+      try {
+        localStorage.setItem(BEST_KEY, String(best));
+      } catch {
+        // 隐私模式或 file:// 权限受限时无法写入，忽略即可，不影响游戏
+      }
+    }
+
+    /* ============================================================
+     * 五、游戏逻辑
+     * ============================================================ */
+
+    // 生成初始蛇身：头在 START_HEAD，身体依次向左，共 4 格
+    function createInitialSnake() {
+      return Array.from({ length: INITIAL_LENGTH }, (_, i) => ({
+        x: START_HEAD.x - i,
+        y: START_HEAD.y,
+      }));
+    }
+
+    // 把网格坐标压成一个整数，便于用 Set 快速判重
+    function cellKey(cell) {
+      return cell.y * COLS + cell.x;
+    }
+
+    // 在所有未被蛇身占用的格子里等概率随机选一格；没有空格时返回 null（通关）
+    function pickFoodCell() {
+      const occupied = new Set(snake.map(cellKey));
+      const empty = [];
+      for (let y = 0; y < ROWS; y++) {
+        for (let x = 0; x < COLS; x++) {
+          if (!occupied.has(y * COLS + x)) empty.push({ x, y });
+        }
+      }
+      if (empty.length === 0) return null;
+      return empty[Math.floor(Math.random() * empty.length)];
+    }
+
+    // 每吃一颗星星提速 2ms，最快 80ms / 格。逻辑速度变化不影响 rAF 插值的平滑度
+    function stepDuration() {
+      return Math.max(MIN_STEP_MS, BASE_STEP_MS - eaten * 2);
+    }
+
+    // 更新顶部计分板；bumpScore 为 true 时让分数数字弹一下
+    function updateHud(bumpScore = false) {
+      scoreEl.textContent = String(score);
+      bestEl.textContent = String(best);
+      if (bumpScore) {
+        scoreEl.classList.remove('is-bumped');
+        void scoreEl.offsetWidth; // 强制回流，保证连续得分时动画可以重新触发
+        scoreEl.classList.add('is-bumped');
+      }
+    }
+
+    // 显示“准备开始”遮罩
+    function showReadyOverlay() {
+      overlay.dataset.mode = 'ready';
+      overlayCard.classList.remove('is-nudged');
+      overlayCard.innerHTML = [
+        '<div class="star-badge" aria-hidden="true"></div>',
+        '<p class="overlay-kicker">READY</p>',
+        '<h2 class="overlay-title">准备出发</h2>',
+        '<p class="overlay-desc" id="readyHint">按方向键或 WASD 开始</p>',
+        '<div class="overlay-keys" aria-hidden="true">',
+        '<kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd>',
+        '<span>/</span>',
+        '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>',
+        '</div>',
+      ].join('');
+      overlay.classList.remove('is-hidden');
+      overlay.setAttribute('aria-hidden', 'false');
+    }
+
+    function hideOverlay() {
+      overlay.classList.add('is-hidden');
+      overlay.setAttribute('aria-hidden', 'true');
+    }
+
+    // 显示“游戏结束 / 通关”遮罩，并给出本局分数、最高分和重新开始提示
+    function showOverOverlay() {
+      const messages = {
+        wall: { kicker: 'GAME OVER', title: '撞到墙啦', desc: '提前转弯，就能游得更远。' },
+        self: { kicker: 'GAME OVER', title: '咬到自己啦', desc: '别让身体挡住去路，绕开它。' },
+        win: { kicker: 'YOU WIN', title: '完美通关！', desc: '整个棋盘都被你占领啦。' },
+      };
+      const message = messages[overReason] || messages.wall;
+      const isRecord = score > 0 && score > bestAtStart;
+
+      overlay.dataset.mode = 'over';
+      overlayCard.classList.remove('is-nudged');
+      overlayCard.innerHTML = [
+        `<p class="overlay-kicker">${message.kicker}</p>`,
+        `<h2 class="overlay-title">${message.title}</h2>`,
+        `<p class="overlay-desc">${message.desc}</p>`,
+        '<div class="result-score"><span>本局得分</span><strong>' + score + '</strong></div>',
+        `<p class="result-meta">最高分 ${best}${isRecord ? ' <b>· 新纪录！</b>' : ''}</p>`,
+        '<div class="overlay-cta"><kbd class="key-wide">空格</kbd><span>重新开始</span></div>',
+      ].join('');
+      overlay.classList.remove('is-hidden');
+      overlay.setAttribute('aria-hidden', 'false');
+    }
+
+    // 准备阶段按下“反方向”时的轻微抖动与文字提示
+    function nudgeReady() {
+      overlayCard.classList.remove('is-nudged');
+      void overlayCard.offsetWidth;
+      overlayCard.classList.add('is-nudged');
+
+      const hint = document.getElementById('readyHint');
+      if (hint) {
+        hint.textContent = '开局不能直接掉头，换个方向试试';
+        hint.classList.add('is-warn');
+      }
+
+      window.clearTimeout(nudgeTimer);
+      nudgeTimer = window.setTimeout(() => {
+        if (state !== 'ready') return;
+        const currentHint = document.getElementById('readyHint');
+        if (currentHint) {
+          currentHint.textContent = '按方向键或 WASD 开始';
+          currentHint.classList.remove('is-warn');
+        }
+        overlayCard.classList.remove('is-nudged');
+      }, 1500);
+    }
+
+    // 重置为一局新游戏。autoStart=true 时立即开始（空格重新开始 / 初次按空格开始）
+    function resetGame(autoStart) {
+      window.clearTimeout(nudgeTimer);
+      snake = createInitialSnake();
+      direction = INITIAL_DIRECTION;
+      directionQueue = [];
+      score = 0;
+      eaten = 0;
+      anim = null;
+      elapsed = 0;
+      particles = [];
+      overReason = null;
+      bestAtStart = best;
+      horizontalFlip = 1;      // 新的一局默认朝右开始
+      foodSpawnedAt = performance.now();
+      food = pickFoodCell(); // 必须在 snake 赋值之后调用
+      canvas.classList.remove('is-shaking');
+      updateHud(false);
+
+      if (autoStart) {
+        state = 'running';
+        hideOverlay();
+        beginStep(); // 生成向右的第一步动画
+      } else {
+        state = 'ready';
+        showReadyOverlay();
+      }
+    }
+
+    // 从准备状态正式进入游戏（方向键 / WASD / 空格均可触发）
+    function beginRunning() {
+      if (state !== 'ready') return;
+      state = 'running';
+      elapsed = 0;
+      hideOverlay();
+      beginStep();
+    }
+
+    // 为“下一步”建立动画并做碰撞检测。函数名不是“移动”，真正的蛇身更新在 commitStep。
+    function beginStep() {
+      // 每个逻辑步开始时应用一个缓存的转向
+      if (directionQueue.length > 0) direction = directionQueue.shift();
+
+      const head = snake[0];
+      const nextHead = { x: head.x + direction.x, y: head.y + direction.y };
+
+      // 1) 撞墙检测
+      if (nextHead.x < 0 || nextHead.x >= COLS || nextHead.y < 0 || nextHead.y >= ROWS) {
+        endGame('wall');
+        return;
+      }
+
+      const willEat = food !== null && nextHead.x === food.x && nextHead.y === food.y;
+
+      // 2) 撞自己检测：不吃食物时尾巴会同步离开，所以允许进入“当前尾巴所在格”；
+      //    吃到食物时蛇会变长、尾巴不动，因此要检查整条蛇。
+      const checkCount = willEat ? snake.length : snake.length - 1;
+      for (let i = 0; i < checkCount; i++) {
+        if (snake[i].x === nextHead.x && snake[i].y === nextHead.y) {
+          endGame('self');
+          return;
+        }
+      }
+
+      // 3) 安全：记录这一步的起止状态。from 只读，commitStep 会用新数组替换 snake。
+      anim = {
+        from: snake,
+        head: nextHead,
+        eat: willEat,
+        dir: { ...direction },
+        duration: stepDuration(),
+      };
+    }
+
+    // 逻辑步到点：真正提交这一步的结果，然后立即准备下一步
+    function commitStep() {
+      const current = anim;
+
+      if (current.eat) {
+        const eatenCell = food;
+        snake = [current.head, ...snake];
+        score += SCORE_PER_FOOD;
+        eaten += 1;
+
+        if (score > best) {
+          best = score;
+          saveBest();
+        }
+        updateHud(true);
+        if (eatenCell) burstAt(eatenCell);
+
+        // 新食物只能生成在更新后的蛇身之外；若没有空格说明通关
+        food = pickFoodCell();
+        foodSpawnedAt = performance.now();
+        if (!food) {
+          endGame('win');
+          return;
+        }
+      } else {
+        // 没吃到食物：头部前进一格，去掉旧尾巴，长度保持不变
+        snake = [current.head, ...snake.slice(0, -1)];
+      }
+
+      beginStep();
+    }
+
+    // 结束游戏：state 变为 over 后，渲染会停在最后一次提交的蛇身位置
+    function endGame(reason) {
+      state = 'over';
+      overReason = reason;
+      anim = null;
+      elapsed = 0;
+      directionQueue = [];
+      showOverOverlay();
+
+      // 撞墙 / 撞自己时让画布抖一下；通关不抖，避免庆祝时像失败
+      if (reason !== 'win') {
+        canvas.classList.remove('is-shaking');
+        void canvas.offsetWidth;
+        canvas.classList.add('is-shaking');
+      }
+    }
+
+    /* ============================================================
+     * 六、方向输入（禁止 180° 掉头 + 快速连按缓存）
+     * ============================================================ */
+    function sameDirection(a, b) {
+      return a.x === b.x && a.y === b.y;
+    }
+
+    function isOpposite(a, b) {
+      return a.x === -b.x && a.y === -b.y;
+    }
+
+    function handleDirectionInput(dir) {
+      if (state === 'over') return;
+
+      if (state === 'ready') {
+        // 准备阶段蛇头朝右、身体在左侧，因此不能直接按左（反方向）开局
+        if (isOpposite(dir, direction)) {
+          nudgeReady();
+          return;
+        }
+        if (!sameDirection(dir, direction)) direction = { ...dir };
+        beginRunning();
+        return;
+      }
+
+      // 进行中：参照“队列里最后一个方向”判重，而不是只参照当前方向。
+      // 例如向右移动时快速按“上、左”，两步都会被接受；按“上、下”则第二步被拒绝。
+      const reference = directionQueue.length > 0
+        ? directionQueue[directionQueue.length - 1]
+        : direction;
+
+      if (sameDirection(dir, reference) || isOpposite(dir, reference)) return;
+      if (directionQueue.length < MAX_QUEUED_TURNS) directionQueue.push({ ...dir });
+    }
+
+    function onKeyDown(event) {
+      // 保留浏览器快捷键（Ctrl+W 等）原有行为
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+
+      const isSpace = event.code === 'Space' || event.key === ' ';
+      if (isSpace) {
+        event.preventDefault(); // 阻止空格滚动页面
+        if (event.repeat) return;
+        if (state === 'ready') {
+          // 准备阶段按空格：按初始方向直接开始
+          beginRunning();
+        } else if (state === 'over') {
+          // 结束阶段按空格：重置并立即开始，不需要再按一次方向键
+          resetGame(true);
+        }
+        return;
+      }
+
+      const keyName = typeof event.key === 'string' ? event.key.toLowerCase() : '';
+      const dir = KEY_DIRECTIONS.get(event.code) || KEY_DIRECTIONS.get(keyName);
+      if (!dir) return;
+
+      event.preventDefault(); // 阻止方向键滚动页面
+      if (event.repeat) return; // 长按产生的重复事件不再入队
+      handleDirectionInput(dir);
+    }
+
+    /* ============================================================
+     * 七、Canvas 绘制工具
+     * ============================================================ */
+    // 兼容性更好的圆角矩形路径（不依赖 ctx.roundRect）
+    function roundRectPath(c, x, y, w, h, r) {
+      const radius = Math.min(r, w / 2, h / 2);
+      c.beginPath();
+      c.moveTo(x + radius, y);
+      c.arcTo(x + w, y, x + w, y + h, radius);
+      c.arcTo(x + w, y + h, x, y + h, radius);
+      c.arcTo(x, y + h, x, y, radius);
+      c.arcTo(x, y, x + w, y, radius);
+      c.closePath();
+    }
+
+    // 绘制 n 角星路径（这里只用来画四角星；第一枚尖角朝正上方）
+    function traceStar(c, cx, cy, outer, inner, count) {
+      c.beginPath();
+      for (let i = 0; i < count * 2; i++) {
+        const radius = i % 2 === 0 ? outer : inner;
+        const angle = -Math.PI / 2 + (i * Math.PI) / count;
+        const x = cx + Math.cos(angle) * radius;
+        const y = cy + Math.sin(angle) * radius;
+        if (i === 0) c.moveTo(x, y);
+        else c.lineTo(x, y);
+      }
+      c.closePath();
+    }
+
+    function easeOutBack(t) {
+      const c1 = 1.70158;
+      const c3 = c1 + 1;
+      return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
+    }
+
+    // 把两个 [r, g, b] 颜色按比例混合成 CSS 颜色字符串
+    function mixRgb(from, to, t) {
+      const r = Math.round(from[0] + (to[0] - from[0]) * t);
+      const g = Math.round(from[1] + (to[1] - from[1]) * t);
+      const b = Math.round(from[2] + (to[2] - from[2]) * t);
+      return `rgb(${r}, ${g}, ${b})`;
+    }
+
+    // 角色同款配色：粉底圆角方块 + 深蓝描边，越靠近尾巴颜色越深
+    const BODY_HEAD_COLOR = [246, 166, 193];  // 靠近头部的粉色 #F6A6C1
+    const BODY_TAIL_COLOR = [231, 127, 166];  // 尾节的深粉色 #E77FA6
+    const BODY_OUTLINE = '#252a5c';           // 与 head.png 描边一致的深蓝色
+    const BODY_OUTLINE_WIDTH = 2;
+    const BODY_TILE_SIZE = 21.4;              // 略小于 24px 的格子，留出呼吸感
+    const BODY_TILE_RADIUS = 7.4;
+
+    // 棋盘背景是静态的：只在启动时绘制一次，之后每帧直接贴图，节省性能
+    function createBoardLayer() {
+      const layer = document.createElement('canvas');
+      layer.width = BOARD_W;
+      layer.height = BOARD_H;
+      const b = layer.getContext('2d');
+
+      // 奶油粉与淡粉紫交替的棋盘格：浅色底能让深蓝描边的粉色小蛇更清楚
+      for (let y = 0; y < ROWS; y++) {
+        for (let x = 0; x < COLS; x++) {
+          b.fillStyle = (x + y) % 2 === 0 ? '#fff8fb' : '#fdedf5';
+          b.fillRect(x * CELL, y * CELL, CELL, CELL);
+        }
+      }
+
+      const glow = b.createRadialGradient(BOARD_W / 2, BOARD_H * .46, 20, BOARD_W / 2, BOARD_H * .46, 330);
+      glow.addColorStop(0, 'rgba(255, 255, 255, .48)');
+      glow.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      b.fillStyle = glow;
+      b.fillRect(0, 0, BOARD_W, BOARD_H);
+
+      // 细网格线：让 20 × 20 的地图结构清晰可见，但不抢蛇和食物的视觉焦点
+      b.strokeStyle = 'rgba(37, 42, 92, .055)';
+      b.lineWidth = 1;
+      for (let i = 0; i <= COLS; i++) {
+        const x = i * CELL + .5;
+        b.beginPath();
+        b.moveTo(x, 0);
+        b.lineTo(x, BOARD_H);
+        b.stroke();
+      }
+      for (let i = 0; i <= ROWS; i++) {
+        const y = i * CELL + .5;
+        b.beginPath();
+        b.moveTo(0, y);
+        b.lineTo(BOARD_W, y);
+        b.stroke();
+      }
+
+      // 四周轻微压暗：用暖调紫粉色而不是黑色，保持手账贴纸般的柔和感
+      const vignette = b.createRadialGradient(
+        BOARD_W / 2, BOARD_H / 2, BOARD_W * .32,
+        BOARD_W / 2, BOARD_H / 2, BOARD_W * .72
+      );
+      vignette.addColorStop(0, 'rgba(37, 42, 92, 0)');
+      vignette.addColorStop(1, 'rgba(37, 42, 92, .07)');
+      b.fillStyle = vignette;
+      b.fillRect(0, 0, BOARD_W, BOARD_H);
+
+      return layer;
+    }
+
+    const boardLayer = createBoardLayer();
+
+    /* ============================================================
+     * 八、平滑插值：从“旧蛇 → 新蛇头”的折线上按弧长取点
+     * ============================================================ */
+    function getSnakeScreenPoints(progress) {
+      // 非运行状态（准备 / 结束）没有动画，直接按逻辑格子绘制
+      if (state !== 'running' || !anim) {
+        return snake.map((cell) => ({
+          x: (cell.x + .5) * CELL,
+          y: (cell.y + .5) * CELL,
+        }));
+      }
+
+      // 把“旧蛇尾 → … → 旧蛇头 → 新蛇头”连成一条总长恰好为 n 格的折线。
+      // 然后从蛇尾向蛇头按弧长取点：
+      //   蛇头距离旧蛇尾 = (n - 1) + progress
+      //   第 k 个身体点    = (n - 1) + progress - k
+      // progress 从 0 连续变化到 1 时，所有身体点沿折线匀速前进，转弯处也保持连续。
+      const pathPoints = [];
+      for (let i = anim.from.length - 1; i >= 0; i--) {
+        pathPoints.push({
+          x: (anim.from[i].x + .5) * CELL,
+          y: (anim.from[i].y + .5) * CELL,
+        });
+      }
+      pathPoints.push({
+        x: (anim.head.x + .5) * CELL,
+        y: (anim.head.y + .5) * CELL,
+      });
+
+      const n = anim.from.length;           // 旧蛇长度 === 折线总弧长（以格为单位）
+      const totalSegments = pathPoints.length - 1;
+      const count = n + (anim.eat ? 1 : 0);
+      const t = Math.min(Math.max(progress, 0), 1);
+      const points = [];
+
+      for (let k = 0; k < count; k++) {
+        const dist = (n - 1) + t - k;
+        // 吃到食物的那一步，新尾巴要到 t 接近 1 时才从旧尾巴处“长出来”
+        if (dist < -1e-7) continue;
+
+        const bounded = Math.min(Math.max(dist, 0), totalSegments);
+        let segment = Math.floor(bounded);
+        if (segment >= totalSegments) segment = totalSegments - 1;
+        const local = bounded - segment;
+        const a = pathPoints[segment];
+        const b = pathPoints[segment + 1];
+
+        points.push({
+          x: a.x + (b.x - a.x) * local,
+          y: a.y + (b.y - a.y) * local,
+        });
+      }
+      return points;
+    }
+
+    /* ============================================================
+     * 九、各元素的 Canvas 绘制函数
+     * ============================================================ */
+
+    // 画一块粉色圆角方块（身体）：浅色棋盘上通过深蓝描边把每一节清楚地分开
+    function drawSnakeTile(x, y, size, radius, color, glossAlpha) {
+      const half = size / 2;
+
+      // 先画粉色底和一点柔和投影，让方块像贴在棋盘上的小贴纸
+      ctx.save();
+      ctx.shadowColor = 'rgba(37, 42, 92, .18)';
+      ctx.shadowBlur = 5;
+      ctx.shadowOffsetY = 2;
+      ctx.fillStyle = color;
+      roundRectPath(ctx, x - half, y - half, size, size, radius);
+      ctx.fill();
+      ctx.restore();
+
+      // 顶部小高光，让方块更有立体感
+      if (glossAlpha > 0) {
+        ctx.fillStyle = `rgba(255, 255, 255, ${glossAlpha})`;
+        roundRectPath(ctx, x - half + 4, y - half + 3.2, size - 8, 3, 1.5);
+        ctx.fill();
+      }
+
+      // 深蓝描边：和粉色底形成对比，转弯 / 重叠时仍能看出一节一节的结构
+      ctx.strokeStyle = BODY_OUTLINE;
+      ctx.lineWidth = BODY_OUTLINE_WIDTH;
+      ctx.lineJoin = 'round';
+      roundRectPath(ctx, x - half, y - half, size, size, radius);
+      ctx.stroke();
+    }
+
+    // 根据移动方向计算正脸蛇头的姿态，不把正脸硬旋转 90°：
+    //   ← / →：水平翻转，保持正脸朝前；
+    //   ↑：保持正立并向左轻歪 8°；↓：保持正立并向右轻歪 8°；
+    //   ↑ / ↓ 时沿用最近一次的左右翻转，避免从“向左”转成“向上”时表情突然翻面。
+    function getHeadPose(facing) {
+      let tilt = 0;
+      if (facing.y < 0) tilt = -HEAD_TILT_ANGLE;
+      else if (facing.y > 0) tilt = HEAD_TILT_ANGLE;
+
+      if (facing.x < 0) horizontalFlip = -1;
+      else if (facing.x > 0) horizontalFlip = 1;
+
+      return { flipX: horizontalFlip, tilt };
+    }
+
+    // 绘制蛇头：优先使用正脸素材 head.png，未加载 / 加载失败时用粉色圆角方块兜底
+    function drawHead(x, y, facing, now) {
+      const pose = getHeadPose(facing);
+      // 轻微呼吸缩放：不改变碰撞与移动轨迹，只让正脸头像显得更有生命感
+      const breath = 1 + Math.sin(now / 300) * .018;
+
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(pose.tilt);
+      ctx.scale(pose.flipX * breath, breath);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+
+      if (headImageReady) {
+        // head.png 是一张正脸半身小头像：水平翻转 + 上下微歪头即可，任何方向都不倒立
+        const size = HEAD_DISPLAY_SIZE;
+        ctx.shadowColor = 'rgba(37, 42, 92, .24)';
+        ctx.shadowBlur = 8;
+        ctx.shadowOffsetY = 2;
+        ctx.drawImage(headImage, -size / 2, -size / 2, size, size);
+        ctx.restore();
+        return;
+      }
+
+      // —— 兜底样式：与角色同色系的粉色圆角方块（不依赖任何图片） ——
+      const size = HEAD_DISPLAY_SIZE * .88;
+      const half = size / 2;
+      const radius = 10.4;
+
+      ctx.shadowColor = 'rgba(37, 42, 92, .24)';
+      ctx.shadowBlur = 8;
+      ctx.shadowOffsetY = 2;
+      ctx.fillStyle = '#f6a6c1';
+      roundRectPath(ctx, -half, -half, size, size, radius);
+      ctx.fill();
+
+      // 描边前先撤掉投影，避免描边也被加上一层阴影
+      ctx.shadowBlur = 0;
+      ctx.shadowColor = 'transparent';
+      ctx.shadowOffsetY = 0;
+      ctx.strokeStyle = BODY_OUTLINE;
+      ctx.lineWidth = 2.4;
+      roundRectPath(ctx, -half, -half, size, size, radius);
+      ctx.stroke();
+
+      // 顶部高光
+      ctx.fillStyle = 'rgba(255, 255, 255, .32)';
+      roundRectPath(ctx, -half + 4.4, -half + 3.3, size - 8.8, 3.2, 1.6);
+      ctx.fill();
+
+      // 腮红：两团半透明的深粉色椭圆
+      ctx.fillStyle = 'rgba(231, 127, 166, .58)';
+      for (const side of [-1, 1]) {
+        ctx.beginPath();
+        ctx.ellipse(side * 8.1, 3.8, 2.7, 1.55, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 正脸小眼睛：在画面左右对称，不随移动方向“长到后脑勺”
+      for (const side of [-1, 1]) {
+        ctx.fillStyle = BODY_OUTLINE;
+        ctx.beginPath();
+        ctx.ellipse(side * 5.1, -1.3, 1.9, 2.7, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.arc(side * 5.1 - .6, -2.35, .78, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(255, 255, 255, .95)';
+        ctx.fill();
+      }
+
+      // 微笑的小嘴
+      ctx.strokeStyle = BODY_OUTLINE;
+      ctx.lineWidth = 1.5;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(0, 2.6, 3.1, Math.PI * .18, Math.PI * .82);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 绘制整条蛇：所有身体点由 getSnakeScreenPoints 实时算出
+    function drawSnake(progress, now) {
+      const points = getSnakeScreenPoints(progress);
+      const facing = anim ? anim.dir : direction;
+
+      // 从尾到头画：转弯时身体方块会略微重叠，让靠近头部的方块盖在上面
+      const bodyTotal = points.length - 1;
+      for (let i = points.length - 1; i >= 1; i--) {
+        const ratio = bodyTotal > 1 ? (i - 1) / (bodyTotal - 1) : 0;
+        drawSnakeTile(
+          points[i].x,
+          points[i].y,
+          BODY_TILE_SIZE,
+          BODY_TILE_RADIUS,
+          mixRgb(BODY_HEAD_COLOR, BODY_TAIL_COLOR, ratio),
+          .18 - ratio * .09
+        );
+      }
+
+      drawHead(points[0].x, points[0].y, facing, now);
+    }
+
+    // 绘制黄色四角星食物：带柔和光晕、轻微呼吸缩放与出场弹出动画
+    function drawFood(now) {
+      if (!food) return;
+
+      const cx = (food.x + .5) * CELL;
+      const cy = (food.y + .5) * CELL;
+      const appear = Math.min(Math.max((now - foodSpawnedAt) / 220, 0), 1);
+      const pop = easeOutBack(appear);
+      if (pop <= 0) return;
+
+      const pulse = 1 + Math.sin(now / 250) * .055;
+      const outer = 10.5 * pop * pulse;
+      const inner = 4 * pop * pulse;
+
+      ctx.save();
+      ctx.translate(cx, cy);
+
+      // 柔和圆形光晕
+      const halo = ctx.createRadialGradient(0, 0, 0, 0, 0, 21);
+      halo.addColorStop(0, 'rgba(255, 214, 70, .25)');
+      halo.addColorStop(.55, 'rgba(255, 214, 70, .09)');
+      halo.addColorStop(1, 'rgba(255, 214, 70, 0)');
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.arc(0, 0, 21, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 轻微的左右摇摆，让星星像在呼吸
+      ctx.rotate(Math.sin(now / 620) * .10);
+
+      ctx.shadowColor = 'rgba(255, 211, 56, .9)';
+      ctx.shadowBlur = 14;
+      traceStar(ctx, 0, 0, outer, inner, 4);
+      const gradient = ctx.createLinearGradient(-outer * .5, -outer, outer * .5, outer);
+      gradient.addColorStop(0, '#fff7bd');
+      gradient.addColorStop(.46, '#ffd43b');
+      gradient.addColorStop(1, '#ffc21a');
+      ctx.fillStyle = gradient;
+      ctx.fill();
+
+      ctx.shadowBlur = 0;
+      ctx.beginPath();
+      ctx.arc(-1.4, -1.7, 1.35 * pop * pulse, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255, 255, 255, .62)';
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // 吃到星星时，在食物所在格生成一圈向外飞散的金色小粒子
+    function burstAt(cell) {
+      const cx = (cell.x + .5) * CELL;
+      const cy = (cell.y + .5) * CELL;
+      for (let i = 0; i < 16; i++) {
+        const angle = (Math.PI * 2 * i) / 16 + Math.random() * .35;
+        const speed = 55 + Math.random() * 105;
+        particles.push({
+          x: cx,
+          y: cy,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          life: 1,
+          decay: 1.8 + Math.random() * 1.2,
+          size: 1.6 + Math.random() * 2.2,
+          spin: Math.random() * Math.PI,
+          spinSpeed: (Math.random() - .5) * 9,
+          color: i % 3 === 0 ? '#fff4b8' : '#ffd43b',
+        });
+      }
+    }
+
+    function updateParticles(dt) {
+      if (particles.length === 0) return;
+      const drag = Math.exp(-2.6 * dt);
+      for (const p of particles) {
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.vx *= drag;
+        p.vy = p.vy * drag + 95 * dt; // 轻微重力，粒子先散开再下落
+        p.spin += p.spinSpeed * dt;
+        p.life -= p.decay * dt;
+      }
+      particles = particles.filter((p) => p.life > 0);
+    }
+
+    function drawParticles() {
+      if (particles.length === 0) return;
+      for (const p of particles) {
+        ctx.save();
+        ctx.globalAlpha = Math.min(1, Math.max(0, p.life));
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.spin);
+        ctx.fillStyle = p.color;
+        ctx.shadowColor = 'rgba(255, 212, 59, .85)';
+        ctx.shadowBlur = 8;
+        ctx.beginPath();
+        ctx.moveTo(0, -p.size * 1.9);
+        ctx.lineTo(p.size, 0);
+        ctx.lineTo(0, p.size * 1.9);
+        ctx.lineTo(-p.size, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    // 每帧绘制入口
+    function draw(now) {
+      ctx.clearRect(0, 0, BOARD_W, BOARD_H);
+      ctx.drawImage(boardLayer, 0, 0); // 静态棋盘背景
+      drawFood(now);                   // 食物在蛇身下方
+
+      let progress = 0;
+      if (state === 'running' && anim) {
+        progress = Math.min(elapsed / anim.duration, 1);
+      }
+      drawSnake(progress, now);
+      drawParticles();                 // 粒子在最上层
+    }
+
+    /* ============================================================
+     * 十、requestAnimationFrame 主循环
+     * ============================================================ */
+    function frame(now) {
+      if (lastTime === null) lastTime = now;
+
+      // 限制单帧时间，避免切到后台再回来时“瞬移”好几格甚至直接撞墙
+      const dt = Math.min(Math.max(now - lastTime, 0), 100);
+      lastTime = now;
+
+      updateParticles(dt / 1000);
+
+      if (state === 'running' && anim) {
+        elapsed += dt;
+
+        // 到点就提交当前逻辑步并建立下一步动画；剩余时间会留给新动画继续使用
+        let guard = 0;
+        while (state === 'running' && anim && elapsed >= anim.duration && guard < 8) {
+          elapsed -= anim.duration;
+          commitStep();
+          guard++;
+        }
+        if (state !== 'running' || !anim) elapsed = 0;
+      } else {
+        elapsed = 0;
+      }
+
+      // 无论是否到点，每帧都以连续变化的 elapsed / duration 重新计算位置并重绘
+      draw(now);
+      window.requestAnimationFrame(frame);
+    }
+
+    /* ============================================================
+     * 十一、启动游戏
+     * ============================================================ */
+    window.addEventListener('keydown', onKeyDown, { passive: false });
+
+    resetGame(false);                        // 进入“准备出发”状态
+    window.requestAnimationFrame(frame);     // 持续渲染，食物光晕从第一帧起就有呼吸感
+  })();
+  </script>
+</body>
+</html>
